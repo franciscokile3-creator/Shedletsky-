@@ -3,8 +3,8 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterGui = game:GetService("StarterGui")
 local player = Players.LocalPlayer
-local character = player.Character or player.CharacterAdded:Wait()
-local rootPart = character:WaitForChild("HumanoidRootPart")
+local char = player.Character or player.CharacterAdded:Wait()
+local root = char:WaitForChild("HumanoidRootPart")
 
 -- Create ScreenGui
 local screenGui = Instance.new("ScreenGui")
@@ -35,7 +35,7 @@ title.Parent = mainFrame
 -- Slash button
 local slashButton = Instance.new("TextButton")
 slashButton.Size = UDim2.new(0.8, 0, 0.4, 0)
-slashButton.Position = UDim2.new(0.1, 0, 0.4, 0)
+slashButton.Position = UDim2.new(0.1, 0, 0.5, -20)
 slashButton.BackgroundColor3 = Color3.fromRGB(70, 0, 0)
 slashButton.Text = "Slash!"
 slashButton.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -44,60 +44,64 @@ slashButton.TextSize = 20
 slashButton.Parent = mainFrame
 
 -- Function to get nearest killer torso
-local function getNearestKillerTorso()
-    local nearest = nil
-    local shortestDistance = math.huge
-    local nearestHP = 0
+local function getNearestKiller()
+    local nearest, hp, shortest = nil, 0, math.huge
     for _, p in pairs(Players:GetPlayers()) do
         if p ~= player and p.Character and p.Character:FindFirstChild("Humanoid") then
             local torso = p.Character:FindFirstChild("Torso") or p.Character:FindFirstChild("UpperTorso")
             local humanoid = p.Character:FindFirstChild("Humanoid")
             if torso and humanoid then
-                local hp = humanoid.Health
-                local distance = (torso.Position - rootPart.Position).Magnitude
-                if distance < shortestDistance then
-                    shortestDistance = distance
+                local dist = (torso.Position - root.Position).Magnitude
+                if dist < shortest then
+                    shortest = dist
                     nearest = torso
-                    nearestHP = hp
+                    hp = humanoid.Health
                 end
             end
         end
     end
-    return nearest, nearestHP
+    return nearest, hp
 end
 
--- Slash function with killer anchor
+-- Slash function
 local function slashTP()
-    local targetTorso, targetHP = getNearestKillerTorso()
-    if not targetTorso then return end
-
-    if targetHP <= 129 then
+    local target, hp = getNearestKiller()
+    if not target then return end
+    if hp <= 129 then
         StarterGui:SetCore("SendNotification", {
-            Title = "Slash TP";
-            Text = "Target HP too low (" .. math.floor(targetHP) .. ")";
-            Duration = 2;
+            Title = "Slash TP",
+            Text = "Target HP too low",
+            Duration = 2
         })
         return
     end
 
-    -- Save survivor's last position
-    local lastCFrame = rootPart.CFrame
+    local lastCFrame = char.PrimaryPart and char.PrimaryPart.CFrame or root.CFrame
 
-    -- Teleport survivor near killer
-    rootPart.CFrame = targetTorso.CFrame * CFrame.new(0, 0, 3)
+    -- Move the survivor character near the killer
+    if char.PrimaryPart then
+        char:SetPrimaryPartCFrame(target.CFrame * CFrame.new(0, 0, 3))
+    else
+        root.CFrame = target.CFrame * CFrame.new(0, 0, 3)
+    end
 
-    -- Anchor the killer torso for 3 seconds
-    targetTorso.Anchored = true
+    -- Weld the survivor character to the killer torso
+    local weld = Instance.new("WeldConstraint")
+    weld.Part0 = root
+    weld.Part1 = target
+    weld.Parent = root
 
-    -- Fire Forsaken RemoteEvent for Slash
-    local args = {"UseActorAbility", "Slash"}
-    local network = ReplicatedStorage:WaitForChild("Modules"):WaitForChild("Network"):WaitForChild("RemoteEvent")
-    network:FireServer(unpack(args))
+    -- Fire slash ability
+    ReplicatedStorage.Modules.Network.RemoteEvent:FireServer("UseActorAbility","Slash")
 
-    -- Wait 3 seconds, then unanchor the killer and return survivor to last position
+    -- After 3 seconds, remove weld and return survivor
     task.delay(3, function()
-        targetTorso.Anchored = false
-        rootPart.CFrame = lastCFrame
+        if weld then weld:Destroy() end
+        if char.PrimaryPart then
+            char:SetPrimaryPartCFrame(lastCFrame)
+        else
+            root.CFrame = lastCFrame
+        end
     end)
 end
 
