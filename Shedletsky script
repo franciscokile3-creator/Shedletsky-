@@ -1,0 +1,105 @@
+-- Services
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterGui = game:GetService("StarterGui")
+local player = Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+local rootPart = character:WaitForChild("HumanoidRootPart")
+
+-- Create ScreenGui
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "SlashTP_UI"
+screenGui.Parent = player:WaitForChild("PlayerGui")
+
+-- Main frame
+local mainFrame = Instance.new("Frame")
+mainFrame.Size = UDim2.new(0, 200, 0, 100)
+mainFrame.Position = UDim2.new(0.5, -100, 0.5, -50)
+mainFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+mainFrame.BorderSizePixel = 0
+mainFrame.Active = true
+mainFrame.Draggable = true
+mainFrame.Parent = screenGui
+
+-- Title
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, 0, 0, 30)
+title.Position = UDim2.new(0, 0, 0, 0)
+title.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+title.Text = "Slash TP"
+title.TextColor3 = Color3.fromRGB(255, 255, 255)
+title.Font = Enum.Font.SourceSansBold
+title.TextSize = 18
+title.Parent = mainFrame
+
+-- Slash button
+local slashButton = Instance.new("TextButton")
+slashButton.Size = UDim2.new(0.8, 0, 0.4, 0)
+slashButton.Position = UDim2.new(0.1, 0, 0.4, 0)
+slashButton.BackgroundColor3 = Color3.fromRGB(70, 0, 0)
+slashButton.Text = "Slash!"
+slashButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+slashButton.Font = Enum.Font.SourceSansBold
+slashButton.TextSize = 20
+slashButton.Parent = mainFrame
+
+-- Function to get nearest killer torso
+local function getNearestKillerTorso()
+    local nearest = nil
+    local shortestDistance = math.huge
+    local nearestHP = 0
+    for _, p in pairs(Players:GetPlayers()) do
+        if p ~= player and p.Character and p.Character:FindFirstChild("Humanoid") then
+            local torso = p.Character:FindFirstChild("Torso") or p.Character:FindFirstChild("UpperTorso")
+            local humanoid = p.Character:FindFirstChild("Humanoid")
+            if torso and humanoid then
+                local hp = humanoid.Health
+                local distance = (torso.Position - rootPart.Position).Magnitude
+                if distance < shortestDistance then
+                    shortestDistance = distance
+                    nearest = torso
+                    nearestHP = hp
+                end
+            end
+        end
+    end
+    return nearest, nearestHP
+end
+
+-- Slash function with killer anchor
+local function slashTP()
+    local targetTorso, targetHP = getNearestKillerTorso()
+    if not targetTorso then return end
+
+    if targetHP <= 129 then
+        StarterGui:SetCore("SendNotification", {
+            Title = "Slash TP";
+            Text = "Target HP too low (" .. math.floor(targetHP) .. ")";
+            Duration = 2;
+        })
+        return
+    end
+
+    -- Save survivor's last position
+    local lastCFrame = rootPart.CFrame
+
+    -- Teleport survivor near killer
+    rootPart.CFrame = targetTorso.CFrame * CFrame.new(0, 0, 3)
+
+    -- Anchor the killer torso for 3 seconds
+    targetTorso.Anchored = true
+
+    -- Fire Forsaken RemoteEvent for Slash
+    local args = {"UseActorAbility", "Slash"}
+    local network = ReplicatedStorage:WaitForChild("Modules"):WaitForChild("Network"):WaitForChild("RemoteEvent")
+    network:FireServer(unpack(args))
+
+    -- Wait 3 seconds, then unanchor the killer and return survivor to last position
+    task.delay(3, function()
+        targetTorso.Anchored = false
+        rootPart.CFrame = lastCFrame
+    end)
+end
+
+-- Connect button click
+slashButton.MouseButton1Click:Connect(slashTP)
